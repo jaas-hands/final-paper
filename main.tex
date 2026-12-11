@@ -102,9 +102,9 @@ RT-1 & 10.80 / 24.6 & 10.06 / 26.6 & 10.10 / 27.0 & 10.51 / 24.9\\\bottomrule
 
 Shadow is outside our decoder's training (Table~\ref{tab:shadow}, Figure~\ref{fig:dataneeds}). KITE's head without Shadow data scores 30.8\,mm, worse than not moving. KITE B3 and B4 start from a Shadow head that KITE trained with its own generator and add 1,000 to 190,000 of our Shadow records: our models beat B3 at every budget, and only B4 surpasses them. With starts three times farther from the goal, B-new + tail and BW-1 match B4.
 
-\begin{figure}[t]
+\begin{figure}[!htb]
 \centering\includegraphics[width=\linewidth]{figures/kite_data_needs.png}
-\caption{KITE needs more than 16,000 records of a new hand to match our decoder, which uses none. KITE is fine-tuned on 1,000--16,000 records (B3) or retrained on 200,000 (Shadow: 190,000; B4). LEAP: the 12 B3 hands; ours: B-new + tail, mean of three seeds.}
+\caption{KITE needs more than 16,000 records of a new hand to match our zero-shot decoder (B-new + tail, mean of three seeds).}
 \label{fig:dataneeds}
 \end{figure}
 
@@ -192,19 +192,19 @@ BW-1 s0 / s1 / s2 / s3 & 73 / 66 / 76 / 63 & 15 / 49 / 29 / 44 & 11 / 14 / 10 / 
 On the fresh LEAP set, the only episodes no one had inspected, totals over nominal LEAP and four variants are 158 for RT-1 s0, 146 for BW-1 s2, 132 for B-new + tail s1, and 61 for CF-3e s0 (out of 500), with RT-1's lead coming mostly from the geometry variant (56 versus 32--37). No model is best on every hand, and these single seeds have overlapping intervals, so they do not rank the models. The predeclared test, that success does not drop clearly from nominal LEAP to its variants, holds for both tested models (CF-3e and BW-1).
 
 \subsection{Why closed-loop execution lags}
-\begin{figure}[t]
+Offline accuracy alone does not predict execution (Figure~\ref{fig:offlinelive}): BW-1 and RT-1 are about 2\,mm less accurate than B-new + tail but succeed more often on Barrett, close to KITE. Single predictions are close to KITE's (within 0.5--3\% of the finger range and 2--6\,mm), so the gap builds up over successive calls. Policy diagnostics point to three mechanisms: corrections that are too slow (on Barrett our decoders recover 26--41\% of a perturbation in five calls versus KITE's 67\%), wrong finger targets on Wuji and Allegro, and drift in BW-1. Repeated calls on saved states from one Barrett episode show the same picture (Figure~\ref{fig:calls}): after one call, CF-3e lags KITE (7.78 versus 5.51\,mm on KITE's states and 47.69 versus 39.14 on CF-3e's own lagging states), and further calls close much of the gap, more so for the newer recipes.
+
+\begin{figure}[!htb]
 \centering\includegraphics[width=0.62\linewidth]{figures/offline_vs_live.png}
-\caption{Offline error on held-out LEAP hands versus successes on 100 shipped Barrett episodes (recorded intents). Large dots are seed means.}
+\caption{Offline error on held-out LEAP hands versus successes on 100 Barrett episodes. Large dots: seed means.}
 \label{fig:offlinelive}
 \end{figure}
 
-\begin{figure}[t]
+\begin{figure}[!htb]
 \centering\includegraphics[width=\linewidth]{figures/contact_by_call.pdf}
-\caption{Repeated calls on saved states from one Barrett episode, with no physics between calls (120 states per point). Nearest-surface distance ignores contact identity and normals, so it is not comparable to Tables~\ref{tab:leap}--\ref{tab:kitehands}.}
+\caption{Repeated calls on saved Barrett states, with no physics between calls. Nearest-surface distance is not comparable to Tables~\ref{tab:leap}--\ref{tab:kitehands}.}
 \label{fig:calls}
 \end{figure}
-
-Offline accuracy alone does not predict execution (Figure~\ref{fig:offlinelive}): BW-1 and RT-1 are about 2\,mm less accurate than B-new + tail but succeed more often on Barrett, close to KITE. Single predictions are close to KITE's (within 0.5--3\% of the finger range and 2--6\,mm), so the gap builds up over successive calls. Policy diagnostics point to three mechanisms: corrections that are too slow (on Barrett our decoders recover 26--41\% of a perturbation in five calls versus KITE's 67\%), wrong finger targets on Wuji and Allegro, and drift in BW-1. Repeated calls on saved states from one Barrett episode show the same picture (Figure~\ref{fig:calls}): after one call, CF-3e lags KITE (7.78 versus 5.51\,mm on KITE's states and 47.69 versus 39.14 on CF-3e's own lagging states), and further calls close much of the gap, more so for the newer recipes.
 
 \textbf{What tuning taught us.} Tuning showed which ingredients matter. Recipes with distillation and generated-body variety kept the precision that transfers offline, whereas adding LEAP hands, model size, or teachers matched to each body did not (matched teachers lost CF-3e's gain on new families by 0.7--2.0\,mm). For closed loop, far starts in a short fine-tune helped the hand keep up, while broader changes to finger starts did not: opening the fingers was no better, and drawing 40\% of finger starts from KITE's random poses made BW-1 clearly worse (633 versus 875 successes over eight hands and three seeds). Neither a multistep loss on a wide-start base ($p\ge0.27$ against a matched control) nor a wider, deeper decoder (267 and 265 versus 253 of 800; $p=0.39$, $0.45$) improved live success, suggesting the remaining gap lies in how corrections compound rather than in capacity. At run time, extra calls and a 1.5 wrist gain help where the decoder is too slow (RT-1 on MetaHand 14 to 136 with three calls; B-new + tail on Barrett 48 to 70 with the wrist gain) but can hurt elsewhere (Allegro 247 to 231; external hands 131 to 110 of 500). These are single, descriptive studies.
 

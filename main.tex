@@ -24,11 +24,9 @@ We ask whether one graph conditioned decoder can turn contact requests into move
 \end{abstract}
 
 \section{Introduction}
-A contact request does not specify how a hand should move. Different hands have different joint limits, link lengths, and possible movements. We ask whether one decoder can use this structure to execute requests on hands outside its training set.
+Robot hands differ in their joints, link lengths, and geometry, so the same grasp needs different movements on each one. KITE \citep{wang2026kite} handles this by splitting control in two. A shared policy predicts where the hand should make contact, and a decoder trained for each hand turns that into joint motion. The contact intent transfers across hands, but the decoder does not, so every new hand still needs its own data and training.
 
-KITE separates interaction intent from the movement needed for each embodiment \citep{wang2026kite}. We keep its released contact encoder and replace the movement component for each hand with one shared decoder that uses the hand's graph and geometry. We then test how much performance we retain without adapting to the target hand, and where the shared decoder struggles.
-
-Our work includes the shared decoder, synthetic training data, splits by embodiment, and simulation integration with tests on matched states. We compare adaptation budgets and examine why accurate individual corrections can still accumulate into lag or lost grasps. RT1 then tests whether supervision on task rollout states improves execution.
+We replace KITE's per-hand decoders with a single shared decoder. It reads each hand's kinematic graph and geometry, following GET-Zero's graph conditioning \citep{patel2024getzero}, so it can control hands it has never seen. Trained only on synthetic hands, it beats KITE zero-shot on unseen LEAP variants and matches or beats KITE fine-tuned with 16k samples per hand. It also completes tasks under KITE's policy on hands that have no KITE decoder. The remaining gap to per-hand decoders is in closed-loop convergence, which we analyze.
 
 \section{Related Work}
 \textbf{Transfer through intent.} We build on KITE's contact representation, frozen encoder, released decoders, and manipulation code \citep{wang2026kite}. Our contribution is the shared decoder and its evaluation. The separation between interaction and kinematics comes from KITE. We also use ``zero shot'' carefully: our decoder may never have trained on a hand even though KITE's encoder has already seen it.
@@ -221,7 +219,7 @@ The proposed RT1 follow-up adds four successive predictions, a penalty for movin
 GETyourKITE transfers contact requests across hands, but useful offline accuracy does not guarantee task success. KITE supervision on task rollout states improves RT1 on familiar hands without solving transfer to Wuji. Extra calls help Barrett but are not a universal fix. Reliable execution on unseen hands remains the main challenge.
 
 \section*{Contributions and Use of Generative AI}
-Anushka developed the synthetic data and shared decoder. Aryan contributed training variants and diagnostics. Simon developed KITE baselines, scoring, simulation evaluations, and policy diagnostics. Janice connected contact evaluation and CF-3e rollouts, implemented matched traces and episode analysis, and checked results. We build on KITE, GET-Zero's architectural ideas, published hand assets, and MuJoCo.
+Aryan created the synthetic data pipeline, and Anushka extended it with procedurally generated hands. Anushka trained CF-3e and B-new + tail on Unicorn, and Aryan trained BW-1 and RT1 on AWS. Both ran the training and closed-loop experiments behind these decoders, including teacher distillation, tail-start and wide-start training, closed-loop fine-tuning, and live tests on new hands. Simon developed KITE baselines, scoring, simulation evaluations, and policy diagnostics. Janice connected contact evaluation and CF-3e rollouts, implemented matched traces and episode analysis, and checked results. We build on KITE, GET-Zero's architectural ideas, published hand assets, and MuJoCo.
 
 ChatGPT/Codex and Claude assisted with code, debugging, analysis, figure formatting, and report drafting and editing. The team is responsible for checking the results and citations.
 

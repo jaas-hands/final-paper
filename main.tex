@@ -26,7 +26,7 @@ Robot hands differ so much in their joints and geometry that each usually needs 
 \end{abstract}
 
 \section{Introduction}
-KITE \citep{wang2026kite} splits dexterous control in two: a shared policy predicts where the hand should make contact, and a decoder for each hand turns that intent into joint motion. The intent transfers across hands, but the decoder does not: on held-out LEAP variants, KITE needs more than 16,000 records of the new hand to match a decoder that has seen none (Figure~\ref{fig:dataneeds}).
+KITE \citep{wang2026kite} splits dexterous control in two: a shared policy predicts where the hand should make contact, and a decoder for each hand turns that intent into joint motion. The intent transfers across hands, but the decoder does not: on held-out LEAP variants, KITE needs more than 16,000 records of the new hand to match our decoder, which uses none of that hand's data (Figure~\ref{fig:dataneeds}).
 
 We replace KITE's per-hand decoders with a single decoder that reads each hand's kinematic graph and geometry, following GET-Zero's graph conditioning \citep{patel2024getzero}, so the same weights can drive hands it was never trained on. With this setup, we want to answer three research questions:
 \begin{enumerate}
@@ -36,7 +36,7 @@ We replace KITE's per-hand decoders with a single decoder that reads each hand's
 \end{enumerate}
 We train on synthetic contact data from three hand families (LEAP, Barrett, Allegro) and up to 3,200 procedurally generated hands, and test on \textbf{new variants of a seen family} (held-out LEAP hands) and \textbf{new families} absent from training (Shadow, Wuji, and seven external hands), against every KITE baseline each setting allows. We answer each question offline, with recorded intents, and under KITE's task policy, which issues a new intent at every step.
 
-Our contributions are a single graph-conditioned decoder for KITE's intents, trained only on synthetic data with up to 3,200 generated hands; an evaluation on seen-family variants and new families against zero-shot, fine-tuned, and retrained KITE at three levels; and training recipes and diagnostics that place the remaining gap in corrections that compound over successive calls, not in single-step accuracy.
+Our contributions are a single graph-conditioned decoder for KITE's intents, trained only on synthetic data with up to 3,200 generated hands; an evaluation on seen-family variants and new families against zero-shot, fine-tuned, and retrained KITE offline, with recorded intents, and under KITE's task policy; and training recipes and diagnostics that place the remaining gap in corrections that compound over successive calls, not in single-step accuracy.
 
 \section{Related Work}
 \textbf{Cross-embodiment control.} Morphology-aware policies drive many bodies with one controller by conditioning on the body graph \citep{wang2018nervenet,huang2020smp,gupta2022metamorph}, while large datasets pool demonstrations across robots \citep{oxe2024}. GET-Zero applies graph-biased attention to dexterous hands and learns in-hand rotation end to end \citep{patel2024getzero}. We reuse its graph conditioning in a different role: a decoder that turns another policy's contact intent into joint motion.

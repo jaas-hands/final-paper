@@ -7,6 +7,8 @@
   \setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
 \fi
 \usepackage{amsmath,amssymb,graphicx,booktabs,tabularx,xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc}
 \usepackage{hyperref}
 \hypersetup{colorlinks=true,citecolor=blue,linkcolor=blue,urlcolor=blue}
 \newcommand{\review}[2]{\par\smallskip\noindent{\small\color{brown}\textbf{#1:} #2}\par\smallskip}
@@ -31,7 +33,7 @@ We replace KITE's per-hand decoders with a single shared decoder. It reads each 
 \section{Related Work}
 \textbf{Cross-embodiment control.} Morphology-aware policies drive many bodies with one controller by conditioning on the body graph \citep{wang2018nervenet,huang2020smp,gupta2022metamorph}, while large datasets pool demonstrations across robots \citep{oxe2024}. GET-Zero brings graph-biased attention to dexterous hands for in-hand rotation \citep{patel2024getzero}. We adopt its graph conditioning for motion conditioned on requested contacts, and do not compare against GET-Zero on our task.
 
-\textbf{Transfer across dexterous hands.} Prior work transfers grasps through hand-agnostic contact maps, large synthetic grasp datasets, or retargeting \citep{li2023gendexgrasp,wang2023dexgraspnet,qin2023anyteleop}. KITE shares an interaction intent and policy across hands but keeps one decoder per hand \citep{wang2026kite}; we replace only those decoders, so our ``zero shot'' refers to the decoder, since KITE's encoder may have seen the hand. RT1 adds one round of DAgger \citep{ross2011dagger}, with KITE's decoders labelling visited states.
+\textbf{Transfer across dexterous hands.} Prior work transfers grasps through hand-agnostic contact maps, large synthetic grasp datasets, or retargeting \citep{li2023gendexgrasp,wang2023dexgraspnet,qin2023anyteleop}. KITE shares an interaction intent and policy across hands but keeps one decoder per hand \citep{wang2026kite}; we replace only those decoders, so our ``zero shot'' refers to the decoder, since KITE's encoder may have seen the hand. Our RT-1 recipe runs one DAgger round \citep{ross2011dagger}, with KITE's decoders labelling visited states.
 
 \section{Problem Formulation}
 Let a hand be $E=(G,\mathcal{S},q_{\min},q_{\max})$: its kinematic graph, surface geometry, and joint limits. A state $x=(R,t,q)$ holds the wrist rotation, wrist translation, and joint angles. A request is a masked set of desired contact positions and outward normals, which KITE's frozen encoder $\psi$ maps to an intent $z$:
@@ -43,39 +45,34 @@ where $v_i$ marks a valid contact. A single decoder $f_\theta$, with one paramet
 
 \section{Method}
 \subsection{Predicting contacts, then movement}
-Figure~\ref{fig:architecture} shows the implemented J1 architecture used by CF-3e and the later candidates. KITE's encoder maps the request to a latent with 256 dimensions. A learned contact set predictor reconstructs up to six contact positions in the world frame, unit normals, and existence logits. Slots are ordered by existence score and masked, with at least one slot kept valid. A graph conditioned motion decoder then combines this predicted set with the hand and its current pose. Both learned components are initialized independently of KITE's decoder and trained jointly; the encoder stays frozen.
+Our decoder (Figure~\ref{fig:architecture}) keeps KITE's encoder frozen and replaces its per-hand decoders with two stages trained jointly from scratch. A contact-set predictor maps the 256-dimensional intent to up to six contacts, each with a position, normal, and existence logit, then sorts and masks them by existence. A graph motion decoder reads root, joint, surface, and contact tokens: the root carries the wrist pose, joint tokens carry each joint's angle, limits, axis, type, and forward-kinematics pose, surface tokens summarize local hand geometry, and each predicted contact becomes a token. Attention is biased by graph distance, ancestry, and token type, following GET-Zero, and shared heads predict a wrist residual and one residual per joint. No embedding is tied to a particular hand or joint, so the same weights apply to any hand description. Motion gradients reach the predicted contact positions and normals; existence is trained by the contact loss.
 
 \begin{figure}[ht]
- \centering\includegraphics[width=\linewidth]{figures/architecture.pdf}
-\caption{Our decoder. We jointly train the two green blocks and keep KITE's encoder frozen. The predicted contact set is used during inference, and the motion stage also receives the hand structure and current state.}
+ \centering\resizebox{\linewidth}{!}{\input{figures/architecture.tikz}}
+\caption{Our decoder. Blue blocks are trained jointly; KITE's encoder stays frozen.}
  \label{fig:architecture}
 \end{figure}
 
-Both stages run during inference. Motion gradients reach predicted contact positions and normals through the coordinate transform and packing operation; the hard existence mask is trained through the contact objective.
-
-The motion decoder uses root, joint, and contact tokens. Joint features describe the current angle, limits, axis, joint type, parent transform, and pose from forward kinematics; surface features describe local hand geometry. Learned attention biases encode graph distance, ancestry, and token relationships. Shared output heads predict residuals for finger coordinates and a wrist residual without requiring a learned identity embedding for every hand or joint. Variable token counts are handled with masks.
-
-We use a canonical palm frame derived from each hand's description to make wrist conventions more consistent across families. Before predicting movement, we transform contact positions and normals into the current wrist frame. We then map the outputs back to the hand's native frame. Rotations use a representation with six dimensions \citep{zhou2019continuity}. We normalize translation, rotation, and joint residuals by their training scales so the loss can compare metres, angles, and joint ranges.
+All inputs are expressed in the current wrist frame, using a canonical palm frame derived from each hand's description so that wrist conventions agree across families. Rotations use a six-dimensional representation \citep{zhou2019continuity}, and residuals are normalized by their training scales so the loss can compare metres, angles, and joint ranges.
 
 \subsection{Synthetic data and supervision}
-For each hand, we sample a goal configuration and surface contacts, then perturb the goal to create a starting state. This gives us movement supervision without collecting new task demonstrations for our decoder. The nominal noise scales are 5 mm in translation, $5^\circ$ in rotation, and 5\% of the joint range. These describe how we sample starts, rather than hard limits on every example. We also perturb the normals during training. Most examples therefore teach small corrections near a target, which may leave the decoder less prepared when the hand falls behind.
+For each hand, we sample a goal configuration and surface contacts, then perturb the goal to create a start, which gives motion supervision without new demonstrations. Nominal perturbations are 5\,mm, $5^\circ$, and 5\% of the joint range (sampling scales, not hard limits), and normals are also perturbed, so most examples teach small corrections near the goal; later recipes widen some starts so the decoder can recover when the hand falls behind. Data come from four sources: Allegro and Barrett records from KITE's sampler, 48 LEAP variants, and up to 3,200 procedurally generated bodies with varied finger layouts, joint counts, and thumbs. We split by embodiment and distinguish new records, held out variants, and held out families.
 
-CF-3e draws equally from four sources in each batch: Allegro, Barrett, LEAP, and procedurally generated primitive hands. The LEAP data include 48 hands with 417 records each; the primitive data include 800 bodies with 25 records each. The generated bodies add variation beyond the original hand assets. We split by embodiment, so using similar kinds of contact requests across splits is not itself leakage. Throughout the report, we distinguish new records, held out hand variants, and held out hand families.
-
-The contact objective matches predicted slots to target contacts and combines position, normal, and existence losses. The movement objective compares normalized wrist and active joint residuals, with aggregation balanced across families. For the distilled models, an ensemble of six previously trained decoders supplies an additional motion target. With $\bar{x}_T$ denoting its mean pose, the training objective is
+The contact loss matches predicted slots to target contacts with position, normal, and existence terms; the motion loss compares normalized wrist and joint residuals, balanced across families. Distilled models add the mean pose $\bar{x}_T$ of six earlier decoders as a second motion target:
 \begin{equation}
  \mathcal{L}=(1-\alpha)\mathcal{L}_{\mathrm{motion}}(\hat{x},x^*)
  +\alpha\mathcal{L}_{\mathrm{motion}}(\hat{x},\bar{x}_T)
- +\lambda\mathcal{L}_{\mathrm{contact}}(\hat{C},C).
+ +\lambda\mathcal{L}_{\mathrm{contact}}(\hat{C},C),
 \end{equation}
-CF-3e uses $\alpha=0.5$ and $\lambda=1$. Teachers are used only during training; their translations and joints are averaged and rotations use a chordal mean. Ground truth and teacher supervision are combined as losses, not as averaged configurations.
+with $\alpha=0.5$ and $\lambda=1$. Teachers are used only during training; their translations and joints are averaged, rotations use a chordal mean, and the two targets are combined as losses, not as averaged poses.
 
-\subsection{Models evaluated}
-We keep the model names used by the team so each result can be linked to its checkpoint. CF-3e has width 128, four layers, and four attention heads. Training uses 100,000 steps, batch size 256, AdamW, 500 warmup steps, and cosine learning rate decay. The motion and contact components use learning rates of $3\times10^{-4}$ and $10^{-3}$, respectively. We select the checkpoint using macro contact success on source validation data, with contact error as a tiebreaker. The delivered seed 0 checkpoint is from step 95,000.
+\subsection{Training recipes}
+We keep project names so each result traces to a checkpoint. All recipes use AdamW, 500 warmup steps, cosine decay, batch size 256, and 100,000-step training from scratch with learning rates $3\times10^{-4}$ (motion) and $10^{-3}$ (contacts). They change several factors at once, so we compare them as recipes rather than isolating width, distillation, or start distance.
 
-B-new + tail increases the width to 256, uses six layers and eight heads, expands the generated body pool to 3,200, and uses the corresponding teacher training stage. After 100,000 steps, it trains for another 20,000 steps with 20\% of starts sampled 1 to 8 times farther from the goal. BW-1 uses the larger architecture and data without teacher distillation, and half its starts use three times the nominal noise scale. These models change several things at once, so we compare them as training recipes. We cannot attribute their differences to width, distillation, or start distance alone.
-RT1 uses the BW-1 architecture and 100,000 training steps, adding 85 task tuples per step from Barrett and Allegro. Half come from KITE rollouts and half from BW-1 seed 2 rollouts, with KITE's decoder queried on the same states to label the desired command. This is one round of dataset aggregation. The training episodes use a separate seed set, s30000000. We evaluate raw step 100,000 snapshots for seeds 0 and 2 with the unchanged J1 inference adapter. RT1 therefore includes KITE supervision on real task states; it does not test transfer from synthetic data alone.
-\review{Anushka / Aryan}{could you confirm the recipes and final model names, including whether RT1 remains diagnostic or is the final checkpoint?}
+\textbf{CF-3e}, our first recipe to pass all offline gates, adds the canonical palm frame, six-teacher distillation, and 800 generated bodies to a width-128, four-layer, four-head decoder (seed 0, selected on source validation contact success). It clearly improved accuracy on unseen families but lagged behind the task in closed loop; follow-ups adding LEAP hands, model size, or matched teachers failed the same gates until B-new.
+\textbf{B-new + tail}, our delivered decoder (seed 1), scales to width 256, six layers, eight heads, and 3,200 bodies with a different teacher set, then fine-tunes for 20,000 steps at one tenth of the learning rate, with 20\% of starts 1 to 8 times farther from the goal (down-weighted with distance) to reduce lag.
+\textbf{BW-1} uses the same architecture and data without teachers, with half its starts at three times the nominal noise.
+\textbf{RT-1} retrains the BW-1 recipe with one DAgger round and a one-step closed-loop loss on its own output, so its gains cannot be credited to DAgger alone. A quarter of each step's samples are Barrett and Allegro task states, half from KITE and half from BW-1 seed 2 rollouts on a separate episode seed set, labelled by KITE's decoder. Its training families thus see KITE supervision, so they are not a transfer test; we evaluate seeds 0 and 2 at step 100,000. A closed-loop fine-tune of RT-1 with self-fed multi-call losses removed its Wuji wrist drift without Wuji data but cost offline accuracy, so it remains a diagnostic.
 
 \section{Experiments and Results}
 \subsection{Evaluation design and metrics}
@@ -85,7 +82,7 @@ RT1 uses the BW-1 architecture and 100,000 training steps, adding 85 task tuples
 \end{equation}
 An example counts as a contact success only if \emph{every valid contact} is within 10 mm and has error in the normal angle at most $15^\circ$. Joint limit checks are separate: the contact evaluator clamps predicted joints for forward kinematics while recording raw violations. Contact success does not include a self collision or criterion for object stability. We do not substitute the fraction of successful individual contacts for the stricter measure for each example.
 
-The four held out LEAP Hand \citep{shaw2023leap} splits contain 36 finger subset, 378 joint count, 40 geometry, and 216 combined variation hands. With 2,000 records per hand, this gives 1.34 million examples per model. The initial models also use the same fresh Shadow pool of 2,000 records; RT1 was evaluated on an earlier validation pool and is not added to that table. We had already used earlier Shadow and external hand data to choose training recipes, so those families served as validation data. Using fresh records reduces record reuse, but does not make the family an untouched test.
+The four held out LEAP Hand \citep{shaw2023leap} splits contain 36 finger subset, 378 joint count, 40 geometry, and 216 combined variation hands. With 2,000 records per hand, this gives 1.34 million examples per model. The initial models also use the same fresh Shadow pool of 2,000 records; RT-1 was evaluated on an earlier validation pool and is not added to that table. We had already used earlier Shadow and external hand data to choose training recipes, so those families served as validation data. Using fresh records reduces record reuse, but does not make the family an untouched test.
 
 \textbf{Task execution.} We compare models in MuJoCo simulation \citep{todorov2012mujoco}, without physical hardware, on KITE's Objects Placing tasks using the same objects, starting poses, intent sequences, controller settings, and success rules. The main comparisons use one decoder call per control step. Recorded intents advance on a fixed schedule even if the hand falls behind. The controller responds to the hand through the physics loop, but the request itself does not replan. We therefore describe these as simulations with recorded intents, rather than a full reactive policy benchmark. Task success follows KITE's object placement rule. We also record continuous score and maximum lift to help explain failures.
 
@@ -103,7 +100,7 @@ Model & Finger subset & Joint count & Geometry & Combined\\\midrule
 CF-3e & 8.60 / 36.7 & 8.41 / 38.6 & 8.33 / 39.8 & 8.54 / 37.1\\
 B-new + tail & 8.39 / 39.6 & 8.09 / 41.8 & 8.05 / 42.3 & 8.30 / 39.6\\
 BW-1 & 10.64 / 24.0 & 9.95 / 26.9 & 10.01 / 26.8 & 10.31 / 25.1\\
-RT1 & 10.80 / 24.6 & 10.06 / 26.6 & 10.10 / 27.0 & 10.51 / 24.9\\\bottomrule
+RT-1 & 10.80 / 24.6 & 10.06 / 26.6 & 10.10 / 27.0 & 10.51 / 24.9\\\bottomrule
 \end{tabular}
 \end{table}
 
@@ -126,7 +123,7 @@ KITE B4 & 190,000 & 4.81 & 89\% & 20.73\\\bottomrule
 \end{tabular}
 \end{table}
 
-Tripling the starting noise narrows the contact error gap between the larger shared models and B4. This tests recovery on synthetic examples. RT1 seed 0 has slightly higher LEAP error than BW-1 seed 0 (Table~\ref{tab:leap}); its improved policy execution below does not come with improved contact accuracy near the goal.
+Tripling the starting noise narrows the contact error gap between the larger shared models and B4. This tests recovery on synthetic examples. RT-1 seed 0 has slightly higher LEAP error than BW-1 seed 0 (Table~\ref{tab:leap}); its improved policy execution below does not come with improved contact accuracy near the goal.
 
 \subsection{Task performance depends on the hand and training seed}
 Table~\ref{tab:tasks} shows the matched NH2 task comparison. BW-1 succeeds on 63 to 76\% of Barrett episodes across seeds, compared with KITE's 65\%, even though BW-1 has worse contact error near the goal. The individual Barrett comparisons do not show a clear advantage over KITE, so we cannot claim equivalence or superiority. On Wuji, every shared model seed remains below KITE. Allegro is difficult for both approaches, including KITE, so its failures cannot all be attributed to our shared decoder.
@@ -152,7 +149,7 @@ BW-1 s3 & 63 & 44 & 17 & 121/499\\\bottomrule
 External hand totals hide differences: BW-1 seed 0 succeeds on 66/100 Inspire episodes but 10/100 MetaHand episodes. Missing Inspire traces exclude one CF-3e and one BW-1 seed 3 episode. Under the documented amendment, ten recovered B-new seed 0 run markers count as completed failures.
 
 The planned pooled comparison of BW-1 seeds 2/3 against B-new seed 0 has 151 versus 103 discordant successes across 999 pairs. These reuse baseline episodes, so they are not independent environments. Any final selected model needs confirmation on fresh episodes.
-The completed Shadow extension uses 100 NH2 episodes per model setting, with 800 runs and no crashes. B-new seeds 0/1/2 succeed on 0/9/10 episodes, BW-1 seeds 0/1/2/3 on 6/4/1/4, and CF-3e seed 0 on 3. These exploratory recorded intent results do not include RT1 or a KITE Shadow baseline. Useful offline contact transfer has not yet translated into reliable Shadow manipulation.
+The completed Shadow extension uses 100 NH2 episodes per model setting, with 800 runs and no crashes. B-new seeds 0/1/2 succeed on 0/9/10 episodes, BW-1 seeds 0/1/2/3 on 6/4/1/4, and CF-3e seed 0 on 3. These exploratory recorded intent results do not include RT-1 or a KITE Shadow baseline. Useful offline contact transfer has not yet translated into reliable Shadow manipulation.
 \review{Simon}{could you confirm the NH2 recovered run counts and the final results to retain? The new hand policy evaluations remain pending.}
 
 \subsection{What repeated calls reveal}
@@ -185,39 +182,39 @@ KITE's trained iDP3 policy produces a contact intent from the scene at every ste
 
 \begin{table}[ht]
 \centering\small
-\caption{Successes out of 300 under KITE's task policy. Barrett and Allegro are training families; Wuji is unseen by our decoder. Three calls cost more than the one call baseline and are a separate diagnostic. RT1 rows use raw step 100,000 checkpoints.}
+\caption{Successes out of 300 under KITE's task policy. Barrett and Allegro are training families; Wuji is unseen by our decoder. Three calls cost more than the one call baseline and are a separate diagnostic. RT-1 rows use raw step 100,000 checkpoints.}
 \label{tab:policy}
 \begin{tabular}{lrrrr}\toprule
 Decoder / training seed & Calls & Barrett & Allegro & Wuji\\\midrule
 KITE & 1 & 228 & 257 & 240\\
 B-new + tail s1 & 1 & 106 & 97 & 111\\
 BW-1 s3 & 1 & 88 & 30 & 139\\
-RT1 s0 & 1 & 200 & 247 & 61\\
-RT1 s2 & 1 & 171 & 236 & 69\\\midrule
+RT-1 s0 & 1 & 200 & 247 & 61\\
+RT-1 s2 & 1 & 171 & 236 & 69\\\midrule
 B-new + tail s1 & 3 & 235 & 129 & 132\\
-RT1 s0 & 3 & 295 & 231 & 105\\
-RT1 s2 & 3 & 255 & 254 & 85\\\bottomrule
+RT-1 s0 & 3 & 295 & 231 & 105\\
+RT-1 s2 & 3 & 255 & 254 & 85\\\bottomrule
 \end{tabular}
 \end{table}
 
-RT1 improves on the earlier shared decoders on Barrett and Allegro, where KITE supplied task supervision, but performs worse on Wuji. On Allegro, RT1 seed 0 achieves 82/80/85 successes across policy seeds versus KITE's 88/84/85. This is close numerically, not proof of equivalence. Three calls lift RT1 seed 0 on Barrett to 98/99/98 versus KITE's 77/78/73 with one call; this additional comparison is descriptive and has unequal computation. More calls lower the same RT1 model's Allegro total from 247 to 231. Two point cloud check failures among 3,600 RT1 runs count as failures.
+RT-1 improves on the earlier shared decoders on Barrett and Allegro, where KITE supplied task supervision, but performs worse on Wuji. On Allegro, RT-1 seed 0 achieves 82/80/85 successes across policy seeds versus KITE's 88/84/85. This is close numerically, not proof of equivalence. Three calls lift RT-1 seed 0 on Barrett to 98/99/98 versus KITE's 77/78/73 with one call; this additional comparison is descriptive and has unequal computation. More calls lower the same RT-1 model's Allegro total from 247 to 231. Two point cloud check failures among 3,600 RT-1 runs count as failures.
 
-The gains are specific to the policy setting. With recorded intents on shipped Barrett episodes, RT1 seeds 0/2 achieve 75/73 successes out of 100, versus KITE's 73 and the corresponding BW-1 seeds' 83/68. These are neither the NH2 episodes nor the reactive policy runs. Policy evaluations on the seven additional hand families remain pending while the evaluator is adapted to their hand assets.
+The gains are specific to the policy setting. With recorded intents on shipped Barrett episodes, RT-1 seeds 0/2 achieve 75/73 successes out of 100, versus KITE's 73 and the corresponding BW-1 seeds' 83/68. These are neither the NH2 episodes nor the reactive policy runs. Policy evaluations on the seven additional hand families remain pending while the evaluator is adapted to their hand assets.
 
 \section{Limitations and Discussion}
-All results are in simulation. Recorded requests cannot replan when the hand falls behind; a reactive policy does not automatically fix an unstable decoder. KITE's collision settings also omit some hand parts: Allegro uses fingertip contacts, while Wuji excludes proximal finger links and uses soft contacts. This explains visible penetration. In 100 recorded episodes, enabling full hand collision changes Wuji success from 68 to 56 for KITE and 19 to 15 for RT1 seed 0. We retain matched settings for comparison, but these are not guarantees of physically realistic grasps.
+All results are in simulation. Recorded requests cannot replan when the hand falls behind; a reactive policy does not automatically fix an unstable decoder. KITE's collision settings also omit some hand parts: Allegro uses fingertip contacts, while Wuji excludes proximal finger links and uses soft contacts. This explains visible penetration. In 100 recorded episodes, enabling full hand collision changes Wuji success from 68 to 56 for KITE and 19 to 15 for RT-1 seed 0. We retain matched settings for comparison, but these are not guarantees of physically realistic grasps.
 
 Barrett and Allegro are training families. Wuji is unseen by our decoder but not by KITE's encoder. Shadow and the external families are outside decoder training, yet earlier records informed recipe selection. Fourteen of CF-3e's 800 primitive bodies also share finger and joint layouts with external hands. Fresh records therefore do not make a family an untouched test.
 
-Adaptation budgets differ, and RT1 uses KITE labels on its two task training families. We lack matched KITE heads for the five external hands and a retrained GET-Zero policy. Recipes change several factors together, and there is no matched graph bias ablation. We therefore cannot attribute gains to graph attention alone. Seed variation and reuse of inspected episodes also limit our conclusions.
+Adaptation budgets differ, and RT-1 uses KITE labels on its two task training families. We lack matched KITE heads for the five external hands and a retrained GET-Zero policy. Recipes change several factors together, and there is no matched graph bias ablation. We therefore cannot attribute gains to graph attention alone. Seed variation and reuse of inspected episodes also limit our conclusions.
 
-The proposed RT1 follow-up adds four successive predictions, a penalty for moving away from the goal, and more varied starts. This is pending, separate from the completed BW-1 trial. Final checkpoints still need fresh episode evaluation. Families used for checkpoint selection are validation families, even without training on their records.
+The proposed RT-1 follow-up adds four successive predictions, a penalty for moving away from the goal, and more varied starts. This is pending, separate from the completed BW-1 trial. Final checkpoints still need fresh episode evaluation. Families used for checkpoint selection are validation families, even without training on their records.
 
 \section{Conclusion}
-GETyourKITE transfers contact requests across hands, but useful offline accuracy does not guarantee task success. KITE supervision on task rollout states improves RT1 on familiar hands without solving transfer to Wuji. Extra calls help Barrett but are not a universal fix. Reliable execution on unseen hands remains the main challenge.
+GETyourKITE transfers contact requests across hands, but useful offline accuracy does not guarantee task success. KITE supervision on task rollout states improves RT-1 on familiar hands without solving transfer to Wuji. Extra calls help Barrett but are not a universal fix. Reliable execution on unseen hands remains the main challenge.
 
 \section*{Contributions and Use of Generative AI}
-Aryan created the synthetic data pipeline, and Anushka extended it with procedurally generated hands. Anushka trained CF-3e and B-new + tail on Unicorn, and Aryan trained BW-1 and RT1 on AWS. Both ran the training and closed-loop experiments behind these decoders, including teacher distillation, tail-start and wide-start training, closed-loop fine-tuning, and live tests on new hands. Simon developed KITE baselines, scoring, simulation evaluations, and policy diagnostics. Janice connected contact evaluation and CF-3e rollouts, implemented matched traces and episode analysis, and checked results. We build on KITE, GET-Zero's architectural ideas, published hand assets, and MuJoCo.
+Aryan created the synthetic data pipeline, and Anushka extended it with procedurally generated hands. Anushka trained CF-3e and B-new + tail on Unicorn, and Aryan trained BW-1 and RT-1 on AWS. Both ran the training and closed-loop experiments behind these decoders, including teacher distillation, tail-start and wide-start training, closed-loop fine-tuning, and live tests on new hands. Simon developed KITE baselines, scoring, simulation evaluations, and policy diagnostics. Janice connected contact evaluation and CF-3e rollouts, implemented matched traces and episode analysis, and checked results. We build on KITE, GET-Zero's architectural ideas, published hand assets, and MuJoCo.
 
 ChatGPT/Codex and Claude assisted with code, debugging, analysis, figure formatting, and report drafting and editing. The team is responsible for checking the results and citations.
 

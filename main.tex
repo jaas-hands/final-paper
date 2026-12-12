@@ -114,13 +114,13 @@ An example succeeds only if every valid contact is within 10\,mm and $15^\circ$ 
 Figure~\ref{fig:leapsplits} answers our first and third questions offline. Without any data of the target hand, B-new + tail beats every zero-shot use of KITE on all four LEAP splits; KITE applied zero-shot (B1, B2) is even worse than not moving on two of them. It also beats KITE with its per-hand head fine-tuned on up to 200,000 records of the target hand (B3), and only the upper bound, KITE with its head and trunk retrained on the same 200,000 records (B4), is better. Figure~\ref{fig:dataneeds} (left) shows why: going from 16,000 to 200,000 records improves the fine-tuned head by only about 0.5\,mm, so the remaining gap comes from the frozen trunk rather than from the amount of target data. Fine-tuning KITE's lightweight heads is therefore not enough to adapt it to new embodiments. Among our recipes, B-new + tail is the most accurate on every split; BW-1 and RT-1, which are trained for closed loop, give up about 2\,mm.
 
 \begin{figure}[!htb]
-\centering\includegraphics[width=\linewidth]{figures/result_figures/fig1_offline_test_splits.pdf}
-\caption{Offline contact error on held-out LEAP variants. Ours: B-new + tail, mean of 3 seeds; KITE B3 (fine-tuned head) and B4 (retrained head + trunk) use three hands per split.}
+\centering\includegraphics{figures/result_figures/fig1_offline_test_splits.pdf}% drawn at print size
+\caption{Offline contact error on held-out LEAP variants. Ours: B-new + tail, mean of 3 seeds; KITE B3 (fine-tuned head) and B4 (retrained head + trunk) use 200,000 records of the hand, on three hands per split.}
 \label{fig:leapsplits}
 \end{figure}
 
 \begin{figure}[!htb]
-\centering\includegraphics[width=\linewidth]{figures/result_figures/fig2_per_hand_adaptation.pdf}
+\centering\includegraphics{figures/result_figures/fig2_per_hand_adaptation.pdf}% drawn at print size
 \caption{KITE needs full retraining of trunk and head, both on LEAP variants (left four plots) and on Shadow (new family, right plot), to match our zero-shot decoder (B-new + tail, mean of 3 seeds).}
 \label{fig:dataneeds}
 \end{figure}
@@ -145,18 +145,18 @@ No movement & -- & -- & 14.17 & 14.2\\\bottomrule
 \subsection{Execution with Recorded Intents}
 Recorded intents cannot be replanned when the hand falls behind, which makes this the hardest test (Table~\ref{tab:recorded}). It is hard for KITE as well: its own decoder succeeds in only 17\% of Allegro episodes, against 86\% under its task policy, and its Shadow decoder (B4) in 9\%, despite the best offline accuracy.
 
-\textbf{New variants.} On the fresh LEAP episodes, B-new + tail, BW-1, and RT-1 succeed in 26--32\% of episodes. A test fixed in advance confirmed that success does not drop clearly from nominal LEAP to its held-out variants, so transfer to new variants carries over from offline accuracy to execution.
+\textbf{New variants.} On the fresh LEAP episodes, B-new + tail and BW-1 succeed in 26\% and 29\% of episodes. On nominal LEAP, even KITE's decoder trained on that very hand (B0) succeeds in only 15\%, against 27\% for both of ours. B0 is our own reproduction of KITE's training for a hand that KITE does not ship, as are KITE's Shadow decoders, so part of this gap may come from our training rather than from KITE itself. A test fixed in advance confirmed that success does not drop clearly from nominal LEAP to its held-out variants, so transfer to new variants carries over from offline accuracy to execution.
 
 \textbf{New families.} On Wuji and the external hands, B-new + tail and BW-1 succeed in 24--32\% of episodes, although KITE has no decoder for the external hands at all. On Shadow, every decoder, including KITE's, rarely succeeds. BW-1, trained with wide starts, keeps pace best with recorded intents, and a test fixed in advance favours it over B-new + tail.
 
 \begin{table}[ht]
 \centering\small
-\caption{Task success with recorded intents, one decoder call per step. Barrett, Allegro, Wuji, and the five external hands: 100 episodes per hand; Shadow: 100 episodes; LEAP: fresh set over nominal LEAP and four held-out variants. KITE on Shadow is B4; KITE has no decoder for LEAP or the external hands.}
+\caption{Task success with recorded intents, one decoder call per step. Barrett, Allegro, Wuji, and the five external hands: 100 episodes per hand; Shadow: 100 episodes; LEAP: fresh set over nominal LEAP and four held-out variants. KITE on Shadow is B4; KITE has no decoder for the external hands. $^\dagger$KITE's LEAP decoder (B0) on nominal LEAP only, where our decoders reach 9\% (CF-3e) and 27\% (B-new + tail, BW-1).}
 \label{tab:recorded}
 \begin{tabular}{lrrrrrr}\toprule
  & \multicolumn{2}{c}{Training families} & \multicolumn{3}{c}{New families} & Seen family\\\cmidrule(lr){2-3}\cmidrule(lr){4-6}\cmidrule(lr){7-7}
 Decoder & Barrett & Allegro & Wuji & Shadow & External & LEAP\\\midrule
-KITE & 65\% & 17\% & \textbf{65\%} & \textbf{9\%} & -- & --\\
+KITE & 65\% & 17\% & \textbf{65\%} & \textbf{9\%} & -- & 15\%$^\dagger$\\
 Ours: CF-3e & 1\% & 0\% & 12\% & 3\% & 4\% & 12\%\\
 Ours: B-new + tail & 44\% & \textbf{22\%} & 32\% & \textbf{9\%} & 24\% & 26\%\\
 Ours: BW-1 & \textbf{76\%} & 10\% & 29\% & 1\% & \textbf{29\%} & \textbf{29\%}\\
@@ -188,24 +188,23 @@ Ours: RT-1, three calls per step & \textbf{98\%} & 77\% & 35\% & -- & --\\\botto
 \end{table}
 
 \subsection{Why Closed-Loop Execution Lags}\label{sec:lessons}
-Offline accuracy alone does not predict execution (Figure~\ref{fig:offlinelive}): BW-1 and RT-1 are about 2\,mm less accurate offline than B-new + tail, yet succeed more often on Barrett. Single predictions are close to KITE's, so the gap builds up over successive calls. On Barrett, our decoders recover only 26--41\% of a perturbation within five calls, against 67\% for KITE, and repeated calls on the same saved states close much of the remaining gap (Figure~\ref{fig:calls}). Wrong finger targets on Wuji and Allegro and wrist drift in BW-1 add to it.
+Offline accuracy alone does not predict execution (Figure~\ref{fig:offlinelive}): BW-1 and RT-1 are about 2\,mm less accurate offline than B-new + tail, yet succeed more often on Barrett. Single predictions are close to KITE's, so the gap builds up over successive calls. Our diagnostics point to three causes:
+\begin{itemize}\setlength\itemsep{0pt}
+\item \textbf{Slow corrections.} After a perturbation on Barrett, our decoders recover only 26--41\% of it within five calls, against 67\% for KITE. Repeated calls on the same saved state close much of this gap, and with three calls per step RT-1 even exceeds KITE on Barrett (Table~\ref{tab:policy}).
+\item \textbf{Wrong finger targets} on Wuji and Allegro.
+\item \textbf{Wrist drift} in BW-1.
+\end{itemize}
 
 \begin{figure}[!htb]
-\centering\includegraphics[width=0.7\linewidth]{figures/result_figures/r2_offline_vs_closed_loop.pdf}
-\caption{Offline error on held-out LEAP hands versus successes on 100 Barrett episodes with recorded intents. Large dots: seed means.}
+\centering\includegraphics{figures/result_figures/r2_offline_vs_closed_loop.pdf}% drawn at print size
+\caption{Offline error on held-out LEAP hands versus successes on 100 Barrett episodes with recorded intents.}
 \label{fig:offlinelive}
-\end{figure}
-
-\begin{figure}[!htb]
-\centering\includegraphics[width=\linewidth]{figures/contact_by_call.pdf}
-\caption{Repeated calls on saved Barrett states, with no physics between calls. Nearest-surface distance is not comparable to the offline contact error.}
-\label{fig:calls}
 \end{figure}
 
 \textbf{What tuning taught us.} Distillation and generated-body variety gave precision that transfers offline, whereas more LEAP hands, a larger model, or per-body teachers did not. A short fine-tune on far starts helped the hand keep up, while broader changes to the starts, a multi-step loss, or a wider and deeper decoder did not improve closed-loop success, which suggests that the remaining gap lies in how corrections compound rather than in capacity. At run time, extra decoder calls help where the decoder is too slow but can hurt elsewhere.
 
 \section{Limitations and Discussion}
-\textbf{Limitations.} All results are in simulation with KITE's simplified collision handling; full collision lowers success for KITE and our decoder alike. Recorded intents are hard even for KITE, whose own decoders also fall short of its published results there. Most closed-loop runs reuse episodes inspected during development, and training seeds differ about as much as recipes, so only the final LEAP set is untouched. Our recipes change several factors at once, we include no graph-bias ablation or GET-Zero baseline, RT-1's KITE labels cover only Barrett and Allegro, and compute budgets differ from the KITE baselines.
+\textbf{Limitations.} All results are in simulation with KITE's simplified collision handling; full collision lowers success for KITE and our decoder alike. KITE's released decoders succeed less often in our runs than reported in its paper. We did not identify the cause, which may lie in differences in simulation settings or episodes; since all decoders run in the same setup, the comparisons between them are not affected. Most closed-loop runs reuse episodes inspected during development, and training seeds differ about as much as recipes, so only the final LEAP set is untouched. Our recipes change several factors at once, we include no graph-bias ablation or GET-Zero baseline, RT-1's KITE labels cover only Barrett and Allegro, and compute budgets differ from the KITE baselines.
 
 \textbf{Future work.} The next model should combine B-new + tail's precision with BW-1's pace, add a multi-step closed-loop loss (Section~\ref{sec:recipes}), and learn from KITE-labelled task states on many hands rather than two. Models should be selected on held-out hands under the policy and confirmed on fresh episodes with several seeds.
 

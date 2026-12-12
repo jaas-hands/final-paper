@@ -1,6 +1,6 @@
 # Final report
 
-Edit `main.tex`; `main.pdf` is the current build (10 pages; the main text ends on page 9 against an 8-page limit). This folder is the working report source from now on. The Google Doc is a separate review copy and does not sync automatically.
+Edit `main.tex`; `main.pdf` is the current build (9 pages; the main text ends on page 8, within the 8-page limit; references on page 9). This folder is the working report source from now on. The Google Doc is a separate review copy and does not sync automatically.
 
 - `references.bib`: research citations.
 - `figures/`: architecture diagram, repeated-call plot, and result figures (`figures/result_figures/`).

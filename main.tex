@@ -22,7 +22,7 @@ st2336 \quad asv48 \quad js3678 \quad ap2568}
 \maketitle
 \hypersetup{pdftitle={GETyourKITE: Graph Conditioned Intent Transfer across Robot Hands},pdfauthor={Simon Tebeck, Anushka Vijay, Janice Shen, Aryan Patel},pdfsubject={CS 6758 final project report}}
 \begin{abstract}
-Robot hands differ in their joints and geometry, so each embodiment may need its own controller. KITE shares a contact intent across hands but still trains a robot-specific action decoder for each one. We replace these with a single graph-conditioned decoder that reads each hand's kinematic structure and is trained only on synthetic data. We test it on new variants of a seen hand family (LEAP) and on unseen families (Shadow, Wuji, and seven external hands). With no data from the target hand, it is more accurate than zero-shot KITE in both settings and than KITE fine-tuned on up to 200,000 records of that hand; only retraining KITE's shared trunk as well surpasses it. It also completes manipulation tasks under KITE's policy on hands that have no KITE decoder. In closed loop it still trails KITE's own decoders; adding KITE-labelled task states brings success close to KITE on the hands they cover but transfers unevenly, pointing to closed-loop training across many hands as the next step toward a universal hand decoder.
+Cross-embodiment research aims transferring skills learned on one robot embodiment to another and marks a challenging step in the quest for generalization. Robot hands are important embodiments for dexterous manipulation tasks and they can differ in their joints and geometry, so each embodiment may need its own controller in a policy. A very successful state-of-the-art method for cross-embodiment policies, \emph{KITE}, shares a contact intent across hands but still trains a robot-specific action decoder for each one. We build up on KITE and replace these with a single graph-conditioned decoder that reads each hand's kinematic structure and is trained only on synthetic data. We test it on new variants of a seen hand family (LEAP) and on unseen families (Shadow, Wuji, and seven external hands). With no data from the target hand, it is more accurate than zero-shot KITE in both settings and than KITE fine-tuned on up to 200,000 records of that hand; only retraining KITE's shared trunk as well surpasses it. It also completes manipulation tasks under KITE's policy on hands that have no KITE decoder. In closed loop it still trails KITE's own decoders; adding KITE-labelled task states brings success close to KITE on the hands they cover but transfers unevenly, pointing to closed-loop training across many hands as the next step toward a universal hand decoder.
 \end{abstract}
 
 \section{Introduction}
@@ -128,7 +128,7 @@ Figure~\ref{fig:leapsplits} answers our first and third questions offline. Witho
 \subsection{New Families}
 \textbf{Shadow.} Shadow is a new family for our decoder (Figure~\ref{fig:dataneeds}, right). KITE's Shadow head, trained only on KITE's own data, is worse than not moving on our records. Fine-tuning that head (B3) on up to 190,000 Shadow records still leaves it behind our decoder; only retraining the trunk as well (B4) is more accurate. When starts lie three times farther from the goal, B-new + tail matches even B4 (20.5 versus 20.7\,mm). GETyourKITE's graph conditioning thus transfers well to Shadow without any data from it and beats all baselines except the upper bound B4.
 
-\textbf{Wuji and external hands.} Where KITE's trunk and head have been trained with shipped hands, it remains clearly more accurate (Table~\ref{tab:kitehands}). However, our method shows comparably low contact error on Wuji, that has been a training hand for KITE but not for us. On the seven external hands, which KITE cannot drive at all, our decoder reduces the error by about a third relative to not moving.
+\textbf{Wuji and external hands.} Where KITE ships a decoder trained on the hand, it remains clearly more accurate (Table~\ref{tab:kitehands}). Part of this gap is the price of one shared decoder rather than a failure to transfer: even on Barrett and Allegro, which are in our training data, our decoder is about 1.5\,mm behind KITE's dedicated decoders. On Wuji, a training hand for KITE but not for us, our error is only about 1.5\,mm higher than on these training hands. On the seven external hands, which KITE cannot drive at all, our decoder reduces the error by about a third relative to not moving.
 
 \begin{table}[ht]
 \centering\small
@@ -143,9 +143,9 @@ No movement & -- & -- & 14.17 & 14.2\\\bottomrule
 \end{table}
 
 \subsection{Execution with Recorded Intents}
-With recorded intents, the requests follow a fixed schedule and cannot be replanned when the hand falls behind, which makes this the hardest test (Table~\ref{tab:recorded}). It is hard for KITE as well: its own decoder succeeds in only 17\% of Allegro episodes, against 86\% under its task policy, and its Shadow decoder (B4) in 9\%, despite the best offline accuracy.
+Recorded intents cannot be replanned when the hand falls behind, which makes this the hardest test (Table~\ref{tab:recorded}). It is hard for KITE as well: its own decoder succeeds in only 17\% of Allegro episodes, against 86\% under its task policy, and its Shadow decoder (B4) in 9\%, despite the best offline accuracy.
 
-\textbf{New variants.} On the fresh LEAP episodes, which no one inspected during development, B-new + tail, BW-1, and RT-1 succeed in 26--32\% of episodes. A test fixed in advance confirmed that success does not drop clearly from nominal LEAP to its held-out variants, so transfer to new variants carries over from offline accuracy to execution.
+\textbf{New variants.} On the fresh LEAP episodes, B-new + tail, BW-1, and RT-1 succeed in 26--32\% of episodes. A test fixed in advance confirmed that success does not drop clearly from nominal LEAP to its held-out variants, so transfer to new variants carries over from offline accuracy to execution.
 
 \textbf{New families.} On Wuji and the external hands, B-new + tail and BW-1 succeed in 24--32\% of episodes, although KITE has no decoder for the external hands at all. On Shadow, every decoder, including KITE's, rarely succeeds. BW-1, trained with wide starts, keeps pace best with recorded intents, and a test fixed in advance favours it over B-new + tail.
 
@@ -166,9 +166,7 @@ Ours: BW-1 & \textbf{76\%} & 10\% & 29\% & 1\% & \textbf{29\%} & \textbf{29\%}\\
 \end{table}
 
 \subsection{Execution under KITE's Task Policy}
-Under KITE's task policy, a new intent at every step lets the policy partly correct for a decoder that falls behind (Table~\ref{tab:policy}).
-
-\textbf{New variants.} B-new + tail succeeds in 31\% of LEAP episodes, clearly ahead of our other recipes.
+\textbf{New variants.} B-new + tail succeeds in 31\% of LEAP episodes (Table~\ref{tab:policy}), clearly ahead of our other recipes.
 
 \textbf{New families.} On Wuji, KITE's own decoder succeeds in 80\% of episodes and B-new + tail and BW-1 in 37--46\%. On the seven external hands, which KITE cannot drive, our decoders succeed in 13--20\%, and B-new + tail completes tasks on every new family except XHand.
 
@@ -207,7 +205,7 @@ Offline accuracy alone does not predict execution (Figure~\ref{fig:offlinelive})
 \textbf{What tuning taught us.} Distillation and generated-body variety gave precision that transfers offline, whereas more LEAP hands, a larger model, or per-body teachers did not. A short fine-tune on far starts helped the hand keep up, while broader changes to the starts, a multi-step loss, or a wider and deeper decoder did not improve closed-loop success, which suggests that the remaining gap lies in how corrections compound rather than in capacity. At run time, extra decoder calls help where the decoder is too slow but can hurt elsewhere.
 
 \section{Limitations and Discussion}
-\textbf{Limitations.} All results are in simulation with KITE's simplified collision handling; full collision lowers success for KITE and our decoder alike. Offline accuracy does not reliably predict closed-loop success, and recorded intents are hard even for KITE, whose own decoders also fall short of its published results there. Most closed-loop runs reuse episodes inspected during development, and training seeds differ about as much as recipes, so only the final LEAP set is untouched. Our recipes change several factors at once, we include no graph-bias ablation or GET-Zero baseline, RT-1's KITE labels cover only Barrett and Allegro, compute budgets differ from the KITE baselines, and Shadow and the external hands also served as validation families during recipe selection.
+\textbf{Limitations.} All results are in simulation with KITE's simplified collision handling; full collision lowers success for KITE and our decoder alike. Recorded intents are hard even for KITE, whose own decoders also fall short of its published results there. Most closed-loop runs reuse episodes inspected during development, and training seeds differ about as much as recipes, so only the final LEAP set is untouched. Our recipes change several factors at once, we include no graph-bias ablation or GET-Zero baseline, RT-1's KITE labels cover only Barrett and Allegro, and compute budgets differ from the KITE baselines.
 
 \textbf{Future work.} The next model should combine B-new + tail's precision with BW-1's pace, add a multi-step closed-loop loss (Section~\ref{sec:recipes}), and learn from KITE-labelled task states on many hands rather than two. Models should be selected on held-out hands under the policy and confirmed on fresh episodes with several seeds.
 

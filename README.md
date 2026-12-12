@@ -1,12 +1,12 @@
 # Final report
 
-Edit `main.tex`; `main.pdf` is the current eight-page review draft. This folder is the working report source from now on. The Google Doc is a separate review copy and does not sync automatically.
+Edit `main.tex`; `main.pdf` is the current build (10 pages; the main text ends on page 9 against an 8-page limit). This folder is the working report source from now on. The Google Doc is a separate review copy and does not sync automatically.
 
 - `references.bib`: research citations.
-- `figures/`: architecture diagram and repeated-call plot.
+- `figures/`: architecture diagram, repeated-call plot, and result figures (`figures/result_figures/`).
 - `corl_2024.sty` and `corlabbrvnat.bst`: course template files; keep unchanged.
-- `REVIEW_NOTES.md`: remaining teammate confirmations and pending evaluations.
-- `RESULT_SOURCES.md`: readouts for the RT1 and Shadow update.
+- `REVIEW_NOTES.md`: open and resolved items before submission.
+- `RESULT_SOURCES.md`: readouts behind the reported results.
 
 ## Build and review
 
@@ -16,6 +16,6 @@ Open `main.tex` in the local editor for a PDF preview. To refresh the PDF stored
 tectonic -X compile main.tex --outdir . --keep-logs
 ```
 
-Check the PDF before committing both source changes and the updated PDF. Keep the final submission within 4–8 pages and resolve the brown review notes. Overleaf is optional; no ZIP is needed for this workflow.
+Check the PDF before committing both source changes and the updated PDF. Keep the final submission within 4–8 pages. Overleaf is optional; no ZIP is needed for this workflow.
 
-The current draft includes RT1 contact and task policy results, completed Shadow recorded intent runs, and the collision settings limitation. Additional hand policy evaluations and the proposed RT1 robustness training remain pending. Results were checked against the team readouts, and all eight PDF pages were inspected. The Google Doc contains the same report text and tables; its review highlighting and page layout differ from the submission PDF.
+The current draft includes the B0–B4 KITE baselines, RT-1 contact and task policy results, the completed new-hand policy evaluations, Shadow recorded-intent runs, and the collision settings limitation. The RT-1 closed-loop fine-tune did not pass its offline gate and is reported as a diagnostic. The Google Doc contains the same report text and tables; its review highlighting and page layout differ from the submission PDF.
